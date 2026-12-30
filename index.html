@@ -1,0 +1,68 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>GanGrid</title>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+<style>
+html,body{margin:0;height:100%;font:15px system-ui,sans-serif;background:#fff;color:#111}
+body{display:flex;flex-direction:column;height:100dvh}
+header{padding:8px;border-bottom:1px solid #ccc}
+header div{display:flex;gap:6px;flex-wrap:wrap;margin-top:6px}
+button,select,input{font:inherit;padding:8px 10px}
+#ref{font-size:28px;font-weight:700}
+#box{flex:1;min-height:200px}#wrap{position:relative}#wrap img{display:block;width:100%}
+svg{position:absolute;inset:0;width:100%;height:100%}
+</style></head><body>
+<header><span id="ref">--</span> <span id="info">Press Locate me, or tap the map</span>
+<div><button id="go">Locate me</button><button id="grid">Grid on/off</button><button id="cal">Align grid</button><button id="rst">Reset alignment</button></div>
+<div><select id="type"><option>FOD</option><option>Bird strike</option><option>Wildlife</option><option>Pavement damage</option><option>Lighting fault</option><option>Other</option></select><input id="note" placeholder="Details"><button id="add">Mark here</button><button id="csv">Download CSV</button><button id="undo">Remove last</button></div></header>
+<div id="box"></div>
+<script>
+const $=i=>document.getElementById(i);
+let S={ends:[[-0.690611,73.138496],[-0.694667,73.164703]],items:[]};try{Object.assign(S,JSON.parse(localStorage.getItem('ganmap'))||{})}catch(e){}
+const DEF=[[-0.690611,73.138496],[-0.694667,73.164703]];
+const keep=()=>{try{localStorage.setItem('ganmap',JSON.stringify(S))}catch(e){}};
+// grid map pixel positions of the runway 10 and 28 ends
+const P0=[380.5,744],P=[2114.75,336];
+const metres=ll=>[(ll[1]-S.ends[0][1])*111319,(S.ends[0][0]-ll[0])*110574];
+function K(){const Z=metres(S.ends[1]),d=Z[0]**2+Z[1]**2;return[(P[0]*Z[0]+P[1]*Z[1])/d,(P[1]*Z[0]-P[0]*Z[1])/d]}
+function toPx(ll){const k=K(),[e,s]=metres(ll);return[P0[0]+k[0]*e-k[1]*s,P0[1]+k[1]*e+k[0]*s]}
+function toLL(x,y){const k=K(),d=k[0]**2+k[1]**2,u=x-P0[0],v=y-P0[1],e=(u*k[0]+v*k[1])/d,s=(v*k[0]-u*k[1])/d;return[S.ends[0][0]-s/110574,S.ends[0][1]+e/111319]}
+const row=r=>r<19?String.fromCharCode(72+r):'A'+String.fromCharCode(65+r-19);
+function ref(ll){const p=toPx(ll),c=Math.floor((p[0]-132.25)/61.25),r=Math.floor((p[1]-223)/61.25);return c<0||c>40||r<0||r>24?'Off grid':row(r)+(10+c)}
+const map=L.map('box').setView([-0.6926,73.1516],15);
+const sat=L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',{maxZoom:21,maxNativeZoom:18,attribution:'Imagery © Esri, Maxar, Earthstar Geographics'}).addTo(map);
+const street=L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:21,maxNativeZoom:19,attribution:'© OpenStreetMap contributors'});
+L.control.layers({Satellite:sat,Street:street}).addTo(map);
+const grid=L.layerGroup().addTo(map),marks=L.layerGroup().addTo(map);
+const label=(x,y,t)=>L.marker(toLL(x,y),{interactive:false,icon:L.divIcon({className:'',html:'<b style="color:#fff;text-shadow:0 0 3px #000">'+t+'</b>'})}).addTo(grid);
+function drawGrid(){grid.clearLayers();const X=c=>132.25+61.25*c,Y=r=>223+61.25*r,line=(a,b)=>L.polyline([a,b],{color:'#ffe14d',weight:1,opacity:.7,interactive:false}).addTo(grid);
+for(let c=0;c<=41;c++)line(toLL(X(c),Y(0)),toLL(X(c),Y(25)));
+for(let r=0;r<=25;r++)line(toLL(X(0),Y(r)),toLL(X(41),Y(r)));
+for(let c=0;c<41;c++){label(X(c)+15,Y(0)-35,10+c);label(X(c)+15,Y(25)+5,10+c)}
+for(let r=0;r<25;r++){label(X(0)-55,Y(r)+15,row(r));label(X(41)+10,Y(r)+15,row(r))}}
+let me=null,sel=null,first=true,cal=null,watching=false;
+function draw(){marks.clearLayers();
+S.items.forEach(i=>L.circleMarker(i.ll,{radius:7,color:'#fff',weight:2,fillColor:i.type=='FOD'?'#e69500':i.type=='Bird strike'?'#d6006c':'#6a3fd0',fillOpacity:1}).bindTooltip(i.type+' '+ref(i.ll)).addTo(marks));
+if(me){L.circle(me.ll,{radius:me.acc,weight:1,interactive:false}).addTo(marks);L.circleMarker(me.ll,{radius:8,color:'#fff',fillColor:'#1a73e8',fillOpacity:1}).addTo(marks)}
+if(sel)L.circleMarker(sel,{radius:10,color:'red',fill:false}).addTo(marks);
+const p=sel||(me&&me.ll);if(p){$('ref').textContent=ref(p);$('info').textContent=(sel?'Tapped point ':'Your position ±'+Math.round(me.acc)+' m ')+p[0].toFixed(5)+', '+p[1].toFixed(5)}}
+$('go').onclick=()=>{sel=null;if(me){map.setView(me.ll,18);draw();return}if(watching)return;
+if(!navigator.geolocation){$('info').textContent='This browser has no location support';return}
+watching=true;$('info').textContent='Finding you…';
+navigator.geolocation.watchPosition(g=>{me={ll:[g.coords.latitude,g.coords.longitude],acc:g.coords.accuracy};draw();if(first){first=false;map.setView(me.ll,17)}},
+e=>$('info').textContent='Location failed: '+e.message+'. Allow location and open over https.',{enableHighAccuracy:true,maximumAge:2000})};
+$('grid').onclick=()=>map.hasLayer(grid)?map.removeLayer(grid):grid.addTo(map);
+$('cal').onclick=()=>{cal=[];sel=null;$('info').textContent='Tap the runway 10 (west) end centreline'};
+$('rst').onclick=()=>{S.ends=DEF;cal=null;keep();drawGrid();draw();$('info').textContent='Alignment reset'};
+map.on('click',e=>{const ll=[e.latlng.lat,e.latlng.lng];
+if(cal){cal.push(ll);if(cal.length<2){$('info').textContent='Now tap the runway 28 (east) end';return}
+const old=S.ends;S.ends=cal;cal=null;const len=Math.hypot(...metres(S.ends[1]));
+if(len<2700||len>3200||S.ends[1][1]<S.ends[0][1]){S.ends=old;$('info').textContent='Those points do not match the runway. Try again.';return}
+keep();drawGrid();draw();$('info').textContent='Grid aligned';return}
+sel=ll;draw()});
+$('add').onclick=()=>{const p=sel||(me&&me.ll);if(!p){$('info').textContent='Locate or tap a point first';return}
+S.items.push({ll:p,type:$('type').value,note:$('note').value,time:new Date().toLocaleString('en-GB')});keep();$('note').value='';sel=null;draw();$('info').textContent='Saved at '+ref(p)};
+$('undo').onclick=()=>{const i=S.items.pop();keep();draw();$('info').textContent=i?'Removed '+i.type:'Nothing to remove'};
+$('csv').onclick=()=>{const q=v=>'"'+String(v).replace(/^([=+\-@])/,"'$1").replace(/"/g,'""')+'"';
+const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([['Time,Grid,Latitude,Longitude,Type,Details',...S.items.map(i=>[i.time,ref(i.ll),i.ll[0].toFixed(6),i.ll[1].toFixed(6),i.type,i.note].map(q).join(','))].join('\n')],{type:'text/csv'}));a.download='gangrid-reports.csv';a.click()};
+drawGrid();draw();
+</script></body></html>
