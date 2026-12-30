@@ -10,6 +10,16 @@ button,select,input{font:inherit;padding:8px 10px}
 #ref{font-size:28px;font-weight:700}
 #box{flex:1;min-height:200px}#wrap{position:relative}#wrap img{display:block;width:100%}
 svg{position:absolute;inset:0;width:100%;height:100%}
+header{background:#f2f2f7;border:0}
+header div{gap:8px}
+button,select,input{font:600 15px -apple-system,system-ui,sans-serif;min-height:44px;border:0;border-radius:12px;background:#fff;color:#007aff;box-shadow:0 1px 3px #0002;padding:8px 14px}
+select,input{color:#111;font-weight:400;font-size:16px}
+#note{flex:1;min-width:120px}
+#go,#add{background:#007aff;color:#fff}
+#undo{color:#ff3b30}
+button:active{transform:scale(.96);opacity:.7}
+.pin{width:22px;height:22px;background:#ff3b30;border:3px solid #fff;border-radius:50% 50% 50% 0;transform:rotate(-45deg);box-shadow:0 0 6px #000}
+.gl{color:#fff;font:700 13px system-ui;text-shadow:0 0 3px #000,0 0 3px #000;white-space:nowrap}
 </style></head><body>
 <header><span id="ref">--</span> <span id="info">Press Locate me, or tap the map</span>
 <div><button id="go">Locate me</button><button id="grid">Grid on/off</button><button id="cal">Align grid</button><button id="rst">Reset alignment</button></div>
@@ -26,24 +36,29 @@ const metres=ll=>[(ll[1]-S.ends[0][1])*111319,(S.ends[0][0]-ll[0])*110574];
 function K(){const Z=metres(S.ends[1]),d=Z[0]**2+Z[1]**2;return[(P[0]*Z[0]+P[1]*Z[1])/d,(P[1]*Z[0]-P[0]*Z[1])/d]}
 function toPx(ll){const k=K(),[e,s]=metres(ll);return[P0[0]+k[0]*e-k[1]*s,P0[1]+k[1]*e+k[0]*s]}
 function toLL(x,y){const k=K(),d=k[0]**2+k[1]**2,u=x-P0[0],v=y-P0[1],e=(u*k[0]+v*k[1])/d,s=(v*k[0]-u*k[1])/d;return[S.ends[0][0]-s/110574,S.ends[0][1]+e/111319]}
-const row=r=>r<19?String.fromCharCode(72+r):'A'+String.fromCharCode(65+r-19);
-function ref(ll){const p=toPx(ll),c=Math.floor((p[0]-132.25)/61.25),r=Math.floor((p[1]-223)/61.25);return c<0||c>40||r<0||r>24?'Off grid':row(r)+(10+c)}
+const row=r=>{const i=r+7;return i<26?String.fromCharCode(65+i):'A'+String.fromCharCode(39+i)};
+const cell=(c,r)=>row(r)+(10+c)+(c<0||c>40||r<0||r>24?' (ext)':'');
+function ref(ll){const p=toPx(ll),c=Math.floor((p[0]-132.25)/61.25),r=Math.floor((p[1]-223)/61.25);return c<-9||c>49||r<-7||r>30?'Off grid':cell(c,r)}
 const map=L.map('box').setView([-0.6926,73.1516],15);
-const sat=L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',{maxZoom:21,maxNativeZoom:18,attribution:'Imagery © Esri, Maxar, Earthstar Geographics'}).addTo(map);
+const sat=L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',{maxZoom:21,maxNativeZoom:17,attribution:'Imagery © Esri, Maxar, Earthstar Geographics'}).addTo(map);
 const street=L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:21,maxNativeZoom:19,attribution:'© OpenStreetMap contributors'});
 L.control.layers({Satellite:sat,Street:street}).addTo(map);
 const grid=L.layerGroup().addTo(map),marks=L.layerGroup().addTo(map);
-const label=(x,y,t)=>L.marker(toLL(x,y),{interactive:false,icon:L.divIcon({className:'',html:'<b style="color:#fff;text-shadow:0 0 3px #000">'+t+'</b>'})}).addTo(grid);
-function drawGrid(){grid.clearLayers();const X=c=>132.25+61.25*c,Y=r=>223+61.25*r,line=(a,b)=>L.polyline([a,b],{color:'#ffe14d',weight:1,opacity:.7,interactive:false}).addTo(grid);
-for(let c=0;c<=41;c++)line(toLL(X(c),Y(0)),toLL(X(c),Y(25)));
-for(let r=0;r<=25;r++)line(toLL(X(0),Y(r)),toLL(X(41),Y(r)));
-for(let c=0;c<41;c++){label(X(c)+15,Y(0)-35,10+c);label(X(c)+15,Y(25)+5,10+c)}
-for(let r=0;r<25;r++){label(X(0)-55,Y(r)+15,row(r));label(X(41)+10,Y(r)+15,row(r))}}
+const X=c=>132.25+61.25*c,Y=r=>223+61.25*r,cells=L.layerGroup().addTo(grid),lines=L.layerGroup().addTo(grid);
+function line(a,b,main){L.polyline([a,b],{color:'#000',weight:main?4:2,opacity:.5,interactive:false}).addTo(lines);L.polyline([a,b],{color:'#ffe600',weight:main?2:1,opacity:1,dashArray:main?null:'5 5',interactive:false}).addTo(lines)}
+function drawGrid(){lines.clearLayers();
+for(let c=-9;c<=50;c++){const m=c>=0&&c<=41;if(m){line(toLL(X(c),Y(0)),toLL(X(c),Y(25)),true);line(toLL(X(c),Y(-7)),toLL(X(c),Y(0)));line(toLL(X(c),Y(25)),toLL(X(c),Y(31)))}else line(toLL(X(c),Y(-7)),toLL(X(c),Y(31)))}
+for(let r=-7;r<=31;r++){const m=r>=0&&r<=25;if(m){line(toLL(X(0),Y(r)),toLL(X(41),Y(r)),true);line(toLL(X(-9),Y(r)),toLL(X(0),Y(r)));line(toLL(X(41),Y(r)),toLL(X(50),Y(r)))}else line(toLL(X(-9),Y(r)),toLL(X(50),Y(r)))}
+drawCells()}
+// label only the squares on screen; skip some when zoomed out
+function drawCells(){cells.clearLayers();const z=map.getZoom(),n=z>=17?1:z>=16?2:5,view=map.getBounds().pad(.1);
+for(let c=-9;c<50;c+=n)for(let r=-7;r<31;r+=n){const ll=toLL(X(c)+30.6,Y(r)+30.6);if(view.contains(ll))L.marker(ll,{interactive:false,icon:L.divIcon({className:'',iconSize:[0,0],html:'<span class="gl" style="position:absolute;transform:translate(-50%,-50%)">'+row(r)+(10+c)+'</span>'})}).addTo(cells)}}
+map.on('moveend',drawCells);
 let me=null,sel=null,first=true,cal=null,watching=false;
 function draw(){marks.clearLayers();
 S.items.forEach(i=>L.circleMarker(i.ll,{radius:7,color:'#fff',weight:2,fillColor:i.type=='FOD'?'#e69500':i.type=='Bird strike'?'#d6006c':'#6a3fd0',fillOpacity:1}).bindTooltip(i.type+' '+ref(i.ll)).addTo(marks));
 if(me){L.circle(me.ll,{radius:me.acc,weight:1,interactive:false}).addTo(marks);L.circleMarker(me.ll,{radius:8,color:'#fff',fillColor:'#1a73e8',fillOpacity:1}).addTo(marks)}
-if(sel)L.circleMarker(sel,{radius:10,color:'red',fill:false}).addTo(marks);
+if(sel)L.marker(sel,{icon:L.divIcon({className:'',iconSize:[28,28],iconAnchor:[14,30],html:'<div class="pin"></div>'})}).bindTooltip(ref(sel),{permanent:true,direction:'top',offset:[0,-30]}).addTo(marks);
 const p=sel||(me&&me.ll);if(p){$('ref').textContent=ref(p);$('info').textContent=(sel?'Tapped point ':'Your position ±'+Math.round(me.acc)+' m ')+p[0].toFixed(5)+', '+p[1].toFixed(5)}}
 $('go').onclick=()=>{sel=null;if(me){map.setView(me.ll,18);draw();return}if(watching)return;
 if(!navigator.geolocation){$('info').textContent='This browser has no location support';return}
